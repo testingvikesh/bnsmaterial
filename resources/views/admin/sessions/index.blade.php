@@ -6,7 +6,7 @@
 <div class="page-header">
     <div>
         <h2>Session Management</h2>
-        <p>Add and maintain sessions with name and details.</p>
+        <p>Add and maintain sessions with name, details, and optional PDF for all members.</p>
     </div>
     <a href="{{ route('admin.sessions.create') }}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> Add Session</a>
 </div>
@@ -32,6 +32,7 @@
                         <th class="col-no">No.</th>
                         <th>Name</th>
                         <th>Details</th>
+                        <th>PDF</th>
                         <th>Prompts</th>
                         <th></th>
                     </tr>
@@ -42,6 +43,15 @@
                             <td class="col-no">{{ $sessions->firstItem() + $loop->index }}</td>
                             <td><strong>{{ $item->name }}</strong></td>
                             <td>{{ $item->details ? \Illuminate\Support\Str::limit($item->details, 80) : '—' }}</td>
+                            <td>
+                                @if($item->hasPdf())
+                                    <a href="{{ route('session.pdf', $item) }}" target="_blank" rel="noopener" class="btn btn-soft btn-sm">
+                                        <i class="bi bi-file-earmark-pdf"></i> PDF
+                                    </a>
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td>
                                 <a href="{{ route('admin.prompts.index', ['session_id' => $item->id]) }}">
                                     {{ $item->prompts_count }}
@@ -69,7 +79,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5"><div class="empty-state">No sessions found. Click Add Session.</div></td></tr>
+                        <tr><td colspan="6"><div class="empty-state">No sessions found. Click Add Session.</div></td></tr>
                     @endforelse
                 </tbody>
             </table>

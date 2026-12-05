@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class ManageSession extends Model
 {
@@ -14,6 +16,8 @@ class ManageSession extends Model
     protected $fillable = [
         'name',
         'details',
+        'pdf_path',
+        'pdf_original_name',
     ];
 
     public function prompts(): HasMany
@@ -24,5 +28,62 @@ class ManageSession extends Model
     public function activePrompt(): HasOne
     {
         return $this->hasOne(SessionPrompt::class, 'manage_session_id')->where('is_active', true);
+    }
+
+    public static function ensureExtraColumns(): void
+    {
+        if (! Schema::hasTable('manage_sessions')) {
+            return;
+        }
+
+        if (! Schema::hasColumn('manage_sessions', 'pdf_path')) {
+            Schema::table('manage_sessions', function ($table) {
+                $table->string('pdf_path')->nullable()->after('details');
+            });
+        }
+
+        if (! Schema::hasColumn('manage_sessions', 'pdf_original_name')) {
+            Schema::table('manage_sessions', function ($table) {
+                $table->string('pdf_original_name')->nullable()->after('pdf_path');
+            });
+        }
+    }
+
+    public function hasPdf(): bool
+    {
+        return filled($this->pdf_path);
+    }
+
+    public function pdfAbsolutePath(): ?string
+    {
+        if (! $this->hasPdf()) {
+            return null;
+        }
+
+        $path = (string) $this->pdf_path;
+        if (is_file($path)) {
+            return $path;
+        }
+
+        $diskPath = Storage::disk('public')->path($path);
+        if (is_file($diskPath)) {
+            return $diskPath;
+        }
+
+        $local = storage_path('app/public/'.$path);
+        if (is_file($local)) {
+            return $local;
+        }
+
+        return null;
+    }
+
+    public function pdfPublicUrl(): ?string
+    {
+        if (! $this->hasPdf()) {
+            return null;
+        }
+
+        return route('session.pdf', $this);
     }
 }

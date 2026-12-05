@@ -21,9 +21,21 @@
             <div class="form-label text-muted">Name</div>
             <div><strong>{{ $sessionItem->name }}</strong></div>
         </div>
-        <div>
+        <div class="mb-3">
             <div class="form-label text-muted">Details</div>
             <div>{!! $sessionItem->details ? nl2br(e($sessionItem->details)) : '—' !!}</div>
+        </div>
+        <div>
+            <div class="form-label text-muted">Session PDF</div>
+            @if($sessionItem->hasPdf())
+                <a href="{{ route('session.pdf', $sessionItem) }}" class="btn btn-brand btn-sm" target="_blank" rel="noopener">
+                    <i class="bi bi-file-earmark-pdf"></i>
+                    {{ $sessionItem->pdf_original_name ?: 'Open PDF' }}
+                </a>
+                <div class="small text-muted mt-1">This PDF is shown to all members for this session.</div>
+            @else
+                <div>—</div>
+            @endif
         </div>
     </div>
 </div>
