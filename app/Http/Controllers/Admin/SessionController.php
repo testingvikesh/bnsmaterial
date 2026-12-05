@@ -6,8 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\ManageSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
@@ -132,50 +130,7 @@ class SessionController extends Controller
             'pdf_original_name' => $file->getClientOriginalName(),
         ]);
 
-        $this->publishForAllMembers($session);
-    }
-
-    /**
-     * Make sure ERP Master Sessions list can open this PDF for every member.
-     */
-    private function publishForAllMembers(ManageSession $session): void
-    {
-        if (! Schema::hasTable('master_sessions') || ! $session->hasPdf()) {
-            return;
-        }
-
-        $name = trim((string) $session->name);
-        if ($name === '') {
-            return;
-        }
-
-        $code = 'BNS-PDF-'.str_pad((string) $session->id, 4, '0', STR_PAD_LEFT);
-        $existing = DB::table('master_sessions')
-            ->where(function ($q) use ($name, $code) {
-                $q->where('subject', $name)->orWhere('session_code', $code);
-            })
-            ->first();
-
-        $payload = [
-            'subject' => $name,
-            'tagline' => 'Session PDF',
-            'status' => 'published',
-            'updated_at' => now(),
-        ];
-
-        if ($existing) {
-            DB::table('master_sessions')->where('id', $existing->id)->update($payload);
-
-            return;
-        }
-
-        $payload['session_code'] = $code;
-        $payload['created_at'] = now();
-        if (Schema::hasColumn('master_sessions', 'theme_color')) {
-            $payload['theme_color'] = '#e07a2f';
-        }
-
-        DB::table('master_sessions')->insert($payload);
+        $session->refresh()->publishPdfToMembers();
     }
 
     private function deletePdfFile(ManageSession $session): void

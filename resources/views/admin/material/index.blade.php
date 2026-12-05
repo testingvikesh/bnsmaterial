@@ -12,7 +12,7 @@
             <div class="icon"><i class="bi bi-people"></i></div>
         </div>
         <div class="stat-card">
-            <div class="label">Generated</div>
+            <div class="label">{{ !empty($isPdfSession) ? 'PDF Ready' : 'Generated' }}</div>
             <div class="value">{{ $generatedCount }}</div>
             <div class="icon"><i class="bi bi-check2-circle"></i></div>
         </div>
@@ -89,25 +89,35 @@
                                 'session_id' => $session->id,
                                 'q' => request('q') ?: null,
                             ], fn ($value) => $value !== null && $value !== '');
+                            $isPdfSession = !empty($isPdfSession);
                         @endphp
-                        <a href="{{ route('admin.material.index', $status === 'generated' ? $materialQuery : $materialQuery + ['status' => 'generated']) }}" class="btn btn-sm {{ $status === 'generated' ? 'btn-brand' : 'btn-soft' }}">
-                            <i class="bi bi-check2-circle"></i> Generate
-                            <span class="material-filter-count">{{ $generatedCount }}</span>
-                        </a>
-                        <a href="{{ route('admin.material.index', $status === 'pending' ? $materialQuery : $materialQuery + ['status' => 'pending']) }}" class="btn btn-sm {{ $status === 'pending' ? 'btn-brand' : 'btn-soft' }}">
-                            <i class="bi bi-hourglass-split"></i> Not Generate
-                            <span class="material-filter-count">{{ $pendingCount }}</span>
-                        </a>
-                        <button class="btn btn-soft btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#materialPromptModal">
-                            <i class="bi bi-chat-square-text"></i> Prompt
-                        </button>
-                        @if($isReverse)
-                            <a href="{{ route('admin.material.dashboard', ['session_id' => $session->id]) }}" class="btn btn-sm material-dashboard-btn">
-                                <i class="bi bi-bar-chart-line"></i> Dashboard
+                        @if($isPdfSession)
+                            <span class="badge-pill badge-active">
+                                <i class="bi bi-file-earmark-pdf"></i> PDF live for all members
+                            </span>
+                            <a href="{{ route('session.pdf', $session) }}" class="btn btn-brand btn-sm" target="_blank" rel="noopener">
+                                <i class="bi bi-eye"></i> View PDF
                             </a>
+                        @else
+                            <a href="{{ route('admin.material.index', $status === 'generated' ? $materialQuery : $materialQuery + ['status' => 'generated']) }}" class="btn btn-sm {{ $status === 'generated' ? 'btn-brand' : 'btn-soft' }}">
+                                <i class="bi bi-check2-circle"></i> Generate
+                                <span class="material-filter-count">{{ $generatedCount }}</span>
+                            </a>
+                            <a href="{{ route('admin.material.index', $status === 'pending' ? $materialQuery : $materialQuery + ['status' => 'pending']) }}" class="btn btn-sm {{ $status === 'pending' ? 'btn-brand' : 'btn-soft' }}">
+                                <i class="bi bi-hourglass-split"></i> Not Generate
+                                <span class="material-filter-count">{{ $pendingCount }}</span>
+                            </a>
+                            <button class="btn btn-soft btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#materialPromptModal">
+                                <i class="bi bi-chat-square-text"></i> Prompt
+                            </button>
+                            @if($isReverse)
+                                <a href="{{ route('admin.material.dashboard', ['session_id' => $session->id]) }}" class="btn btn-sm material-dashboard-btn">
+                                    <i class="bi bi-bar-chart-line"></i> Dashboard
+                                </a>
+                            @endif
                         @endif
                         <span class="material-count">{{ $members->total() }} shown</span>
-                        @if($prompt && $session && $members->isNotEmpty())
+                        @if(!$isPdfSession && $prompt && $session && $members->isNotEmpty())
                             <form method="POST" action="{{ route('admin.material.generate') }}" id="materialBulkForm" class="material-bulk-form">
                                 @csrf
                                 <input type="hidden" name="manage_session_id" value="{{ $session->id }}">
@@ -145,7 +155,7 @@
                         <thead>
                             <tr>
                                 <th class="col-check">
-                                    @if($prompt && $session && $members->isNotEmpty())
+                                    @if(!$isPdfSession && $prompt && $session && $members->isNotEmpty())
                                         <input type="checkbox" class="material-check" id="materialSelectAll" title="Select all on this page" aria-label="Select all members on this page">
                                     @endif
                                 </th>
@@ -163,7 +173,7 @@
                                 @php $file = $files->get($item->id); @endphp
                                 <tr data-user-id="{{ $item->id }}" data-user-name="{{ $item->name }}">
                                     <td class="col-check">
-                                        @if($prompt && $session)
+                                        @if(!$isPdfSession && $prompt && $session)
                                             <input type="checkbox" class="material-check material-member-check" form="materialBulkForm" name="user_ids[]" value="{{ $item->id }}" aria-label="Select {{ $item->name }}">
                                         @endif
                                     </td>
@@ -188,18 +198,24 @@
                                     <td>{{ $item->phone ?: ($item->whatsapp ?: '—') }}</td>
                                     <td>{{ $item->business_name ?: '—' }}</td>
                                     <td class="material-status-cell">
-                                        @if($file)
+                                        @if($isPdfSession)
+                                            <span class="badge-pill badge-active">PDF Ready</span>
+                                        @elseif($file)
                                             <span class="badge-pill badge-active">Generated</span>
                                         @else
                                             <span class="badge-pill badge-inactive">Pending</span>
                                         @endif
                                     </td>
                                     <td class="material-time-cell">
-                                        <span class="material-time">{{ $file?->durationLabel() ?: '—' }}</span>
+                                        <span class="material-time">{{ $isPdfSession ? '—' : ($file?->durationLabel() ?: '—') }}</span>
                                     </td>
                                     <td class="material-action-cell">
                                         <div class="table-actions">
-                                            @if($prompt && $session)
+                                            @if($isPdfSession)
+                                                <a href="{{ route('session.pdf', $session) }}" class="btn btn-soft btn-sm" target="_blank" rel="noopener">
+                                                    <i class="bi bi-file-earmark-pdf"></i> View PDF
+                                                </a>
+                                            @elseif($prompt && $session)
                                                 <form method="POST" action="{{ route('admin.material.generate') }}" class="material-generate-form">
                                                     @csrf
                                                     <input type="hidden" name="manage_session_id" value="{{ $session->id }}">
@@ -218,7 +234,7 @@
                                                 </form>
                                             @endif
                                             <span class="material-file-actions">
-                                                @if($file)
+                                                @if(!$isPdfSession && $file)
                                                     <a href="{{ route('admin.material.show', $file) }}" class="btn btn-soft btn-sm material-view-link" target="_blank" rel="noopener">
                                                         <i class="bi bi-eye"></i> View
                                                     </a>

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -85,5 +86,53 @@ class ManageSession extends Model
         }
 
         return route('session.pdf', $this);
+    }
+
+    /**
+     * Publish this PDF session into master_sessions so every member can open it (no generate).
+     */
+    public function publishPdfToMembers(): void
+    {
+        if (! Schema::hasTable('master_sessions') || ! $this->hasPdf()) {
+            return;
+        }
+
+        $name = trim((string) $this->name);
+        if ($name === '') {
+            return;
+        }
+
+        $code = 'BNS-PDF-'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT);
+        $existing = DB::table('master_sessions')
+            ->where('session_code', $code)
+            ->first();
+
+        if (! $existing) {
+            $existing = DB::table('master_sessions')
+                ->where('subject', $name)
+                ->orderBy('id')
+                ->first();
+        }
+
+        $payload = [
+            'subject' => $name,
+            'session_code' => $code,
+            'tagline' => 'Session PDF',
+            'status' => 'published',
+            'updated_at' => now(),
+        ];
+
+        if ($existing) {
+            DB::table('master_sessions')->where('id', $existing->id)->update($payload);
+
+            return;
+        }
+
+        $payload['created_at'] = now();
+        if (Schema::hasColumn('master_sessions', 'theme_color')) {
+            $payload['theme_color'] = '#e07a2f';
+        }
+
+        DB::table('master_sessions')->insert($payload);
     }
 }

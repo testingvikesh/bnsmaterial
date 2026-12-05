@@ -27,19 +27,25 @@ class MaterialController extends Controller
 {
     public function index(Request $request): View
     {
+        ManageSession::ensureExtraColumns();
+
         $q = trim((string) $request->get('q'));
         $status = strtolower(trim((string) $request->get('status')));
         if (! in_array($status, ['generated', 'pending'], true)) {
             $status = '';
         }
 
-        $sessions = ManageSession::query()->orderBy('id')->get(['id', 'name']);
+        $sessions = ManageSession::query()->orderBy('id')->get(['id', 'name', 'pdf_path']);
         $requestedId = $request->integer('session_id');
         $session = $requestedId > 0
             ? ManageSession::query()->find($requestedId)
             : null;
         $sessionId = $session?->id;
-        $prompt = MaterialWorkspace::promptFor($session);
+        $isPdfSession = (bool) ($session && $session->hasPdf());
+        if ($isPdfSession) {
+            $session->publishPdfToMembers();
+        }
+        $prompt = $isPdfSession ? null : MaterialWorkspace::promptFor($session);
 
         $members = new LengthAwarePaginator([], 0, 25, 1, [
             'path' => $request->url(),
@@ -54,7 +60,14 @@ class MaterialController extends Controller
             ->count();
 
         if ($session) {
-            if ($prompt) {
+            if ($isPdfSession) {
+                // PDF sessions are ready for every member — no per-member generate.
+                $generatedCount = $memberTotal;
+                $pendingCount = 0;
+                if ($status === 'pending') {
+                    $status = 'generated';
+                }
+            } elseif ($prompt) {
                 $files = MaterialFile::query()
                     ->where('manage_session_id', $session->id)
                     ->where('session_prompt_id', $prompt->id)
@@ -84,10 +97,10 @@ class MaterialController extends Controller
                             ->orWhere('member_profiles.business_name', 'like', "%{$q}%");
                     });
                 })
-                ->when($status === 'generated', function ($query) use ($generatedUserIds) {
+                ->when(! $isPdfSession && $status === 'generated', function ($query) use ($generatedUserIds) {
                     $query->whereIn('users.id', $generatedUserIds->all() ?: [0]);
                 })
-                ->when($status === 'pending', function ($query) use ($generatedUserIds) {
+                ->when(! $isPdfSession && $status === 'pending', function ($query) use ($generatedUserIds) {
                     if ($generatedUserIds->isNotEmpty()) {
                         $query->whereNotIn('users.id', $generatedUserIds->all());
                     }
@@ -97,11 +110,11 @@ class MaterialController extends Controller
                 ->withQueryString();
         }
 
-        $pendingCount = max(0, $memberTotal - $generatedCount);
+        $pendingCount = $isPdfSession ? 0 : max(0, $memberTotal - $generatedCount);
 
         $openaiReady = app(MaterialIdeaGenerator::class)->apiEnabled();
         $openaiModel = (string) config('services.openai.model', 'gpt-4o-mini');
-        $isReverse = $session
+        $isReverse = $session && ! $isPdfSession
             ? MaterialSessionFormat::resolve($session, $prompt) === MaterialSessionFormat::REVERSE
             : false;
 
@@ -118,12 +131,14 @@ class MaterialController extends Controller
             'status',
             'openaiReady',
             'openaiModel',
-            'isReverse'
+            'isReverse',
+            'isPdfSession'
         ));
     }
 
     public function generate(Request $request, MaterialIdeaGenerator $generator, MaterialHtmlBuilder $builder): RedirectResponse|JsonResponse
     {
+        ManageSession::ensureExtraColumns();
         $data = $request->validate([
             'manage_session_id' => ['required', 'exists:manage_sessions,id'],
             'user_id' => ['required_without:user_ids', 'nullable', 'exists:users,id'],
@@ -139,6 +154,14 @@ class MaterialController extends Controller
         }
 
         $session = ManageSession::query()->with('activePrompt')->findOrFail($data['manage_session_id']);
+        if ($session->hasPdf()) {
+            $message = 'This session has a PDF. It already displays to all members — generate is not needed.';
+
+            return $json
+                ? response()->json(['ok' => false, 'message' => $message], 422)
+                : back()->with('error', $message);
+        }
+
         $prompt = $session->activePrompt;
         if (! $prompt) {
             $message = 'This session has no active prompt. Activate a prompt first.';
